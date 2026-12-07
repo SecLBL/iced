@@ -55,6 +55,7 @@ impl Code {
         highlighter::Style {
             color,
             style: (self == Code::Comment).then_some(font::Style::Italic),
+            weight: None,
         }
     }
 }

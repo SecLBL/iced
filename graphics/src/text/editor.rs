@@ -841,19 +841,22 @@ impl editor::Editor for Editor {
             for (range, output) in parser.parse_line(line.text()) {
                 let format = highlight(output);
 
-                if format.color.is_some() || format.style.is_some() {
+                if format.color.is_some() || format.style.is_some() || format.weight.is_some() {
+                    let mut attrs = attributes.clone();
+
+                    if let Some(style) = format.style {
+                        attrs.style = text::to_style(style);
+                    }
+
+                    if let Some(weight) = format.weight {
+                        attrs.weight = text::to_weight(weight);
+                    }
+
                     list.add_span(
                         range,
                         &cosmic_text::Attrs {
                             color_opt: format.color.map(text::to_color),
-                            ..if let Some(style) = format.style {
-                                cosmic_text::Attrs {
-                                    style: text::to_style(style),
-                                    ..attributes.clone()
-                                }
-                            } else {
-                                attributes.clone()
-                            }
+                            ..attrs
                         },
                     );
                 }

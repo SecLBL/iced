@@ -19,6 +19,8 @@ pub struct Style {
     pub color: Option<Color>,
     /// The [`font::Style`] of the text.
     pub style: Option<font::Style>,
+    /// The [`font::Weight`] of the text, e.g. to render a span bold.
+    pub weight: Option<font::Weight>,
 }
 
 impl<T, Input, Theme> Highlighter<Input, Theme> for T
