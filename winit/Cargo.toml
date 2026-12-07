@@ -19,9 +19,9 @@ debug = ["iced_debug/enable"]
 sysinfo = ["dep:sysinfo"]
 unconditional-rendering = []
 linux-theme-detection = ["dep:mundy", "mundy/async-io", "mundy/color-scheme"]
-image = ["iced_runtime/image", "arboard/image-data"]
+image = ["iced_runtime/image", "arboard/image-data", "dep:image"]
 x11 = ["winit/x11"]
-wayland = ["winit/wayland", "winit/wayland-dlopen", "winit/wayland-csd-adwaita", "arboard/wayland-data-control"]
+wayland = ["winit/wayland", "winit/wayland-dlopen", "winit/wayland-csd-adwaita", "arboard/wayland-data-control", "dep:sctk", "dep:wayland-backend"]
 
 [dependencies]
 iced_debug.workspace = true
@@ -48,3 +48,8 @@ wasm-bindgen-futures.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 mundy.workspace = true
 mundy.optional = true
+# Clipboard + drag and drop through `wl_data_device` (see `src/wayland.rs`);
+# same versions `winit` already pulls in.
+sctk = { package = "smithay-client-toolkit", version = "0.21.1", default-features = false, features = ["calloop"], optional = true }
+wayland-backend = { version = "0.3.15", default-features = false, features = ["client_system"], optional = true }
+image = { workspace = true, optional = true, features = ["png"] }

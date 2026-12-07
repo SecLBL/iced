@@ -20,6 +20,8 @@ mod platform {
     /// applications.
     pub struct Clipboard {
         state: State,
+        #[cfg(all(target_os = "linux", feature = "wayland"))]
+        wayland: Option<crate::wayland::Wayland>,
     }
 
     enum State {
@@ -41,7 +43,61 @@ mod platform {
                 Err(_) => State::Unavailable,
             };
 
-            Clipboard { state }
+            Clipboard {
+                state,
+                #[cfg(all(target_os = "linux", feature = "wayland"))]
+                wayland: None,
+            }
+        }
+
+        /// Serves the clipboard and file drops through the window's own
+        /// `wl_data_device` when it is a Wayland window. Earlier windows keep
+        /// the connection; later ones are only registered as drop targets.
+        #[cfg(all(target_os = "linux", feature = "wayland"))]
+        pub(crate) fn attach_window(
+            &mut self,
+            display: &impl winit::raw_window_handle::HasDisplayHandle,
+            window: &impl winit::raw_window_handle::HasWindowHandle,
+            id: crate::core::window::Id,
+            emit: impl FnOnce() -> crate::wayland::Emit,
+        ) {
+            use winit::raw_window_handle::{RawDisplayHandle, RawWindowHandle};
+
+            let Ok(RawWindowHandle::Wayland(surface)) = window.window_handle().map(|h| h.as_raw())
+            else {
+                return;
+            };
+
+            if self.wayland.is_none()
+                && let Ok(RawDisplayHandle::Wayland(display)) =
+                    display.display_handle().map(|h| h.as_raw())
+            {
+                // SAFETY: the display belongs to the event loop, which outlives
+                // the clipboard.
+                #[allow(unsafe_code)]
+                let wayland =
+                    unsafe { crate::wayland::Wayland::connect(display.display.as_ptr(), emit()) };
+
+                self.wayland = wayland;
+
+                if self.wayland.is_none() {
+                    log::warn!("wl_data_device unavailable; clipboard falls back to arboard");
+                }
+            }
+
+            if let Some(wayland) = &self.wayland {
+                wayland.add_window(surface.surface.as_ptr(), id);
+            }
+        }
+
+        /// Stops routing drops to the window `id`.
+        pub(crate) fn detach_window(&mut self, id: crate::core::window::Id) {
+            #[cfg(all(target_os = "linux", feature = "wayland"))]
+            if let Some(wayland) = &self.wayland {
+                wayland.remove_window(id);
+            }
+
+            let _ = id;
         }
 
         /// Reads the current content of the [`Clipboard`] as text.
@@ -50,6 +106,12 @@ mod platform {
             kind: Kind,
             callback: impl FnOnce(Result<Content, Error>) + Send + 'static,
         ) {
+            #[cfg(all(target_os = "linux", feature = "wayland"))]
+            if let Some(wayland) = &self.wayland {
+                wayland.read(kind, callback);
+                return;
+            }
+
             let State::Connected { clipboard } = &self.state else {
                 callback(Err(Error::ClipboardUnavailable));
                 return;
@@ -97,6 +159,12 @@ mod platform {
             content: Content,
             callback: impl FnOnce(Result<(), Error>) + Send + 'static,
         ) {
+            #[cfg(all(target_os = "linux", feature = "wayland"))]
+            if let Some(wayland) = &self.wayland {
+                wayland.write(content, callback);
+                return;
+            }
+
             let State::Connected { clipboard } = &self.state else {
                 callback(Err(Error::ClipboardUnavailable));
                 return;
@@ -175,5 +243,7 @@ mod platform {
         pub fn write(&mut self, _content: Content, callback: impl FnOnce(Result<(), Error>)) {
             callback(Err(Error::ClipboardUnavailable));
         }
+
+        pub(crate) fn detach_window(&mut self, _id: crate::core::window::Id) {}
     }
 }

@@ -28,6 +28,8 @@ pub use winit;
 
 pub mod clipboard;
 pub mod conversion;
+#[cfg(all(target_os = "linux", feature = "wayland"))]
+mod wayland;
 
 mod error;
 mod proxy;
@@ -637,6 +639,17 @@ async fn run_instance<P>(
                 window
                     .raw
                     .set_theme(conversion::window_theme(window.state.theme_mode()));
+
+                #[cfg(all(target_os = "linux", feature = "wayland"))]
+                clipboard.attach_window(&display_handle, &window.raw, id, || {
+                    let proxy = std::sync::Mutex::new(proxy.clone());
+
+                    Arc::new(move |window, event| {
+                        if let Ok(proxy) = proxy.lock() {
+                            proxy.send_action(Action::Event { window, event });
+                        }
+                    })
+                });
 
                 debug::theme_changed(|| {
                     if is_first {
@@ -1363,6 +1376,7 @@ fn run_action<'a, P, C>(
                 let _ = interfaces.remove(&id);
 
                 if window_manager.remove(id).is_some() {
+                    clipboard.detach_window(id);
                     events.push((id, core::Event::Window(core::window::Event::Closed)));
                 }
 
