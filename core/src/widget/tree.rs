@@ -72,6 +72,13 @@ impl Tree {
     {
         if self.tag != new.borrow().tag() {
             *self = Self::new(new.borrow());
+        } else {
+            // A reused node may now belong to a different widget type (e.g. a
+            // centering container replaced by a stack). Its translation was set
+            // by the old parent's layout; parents that place their children at
+            // the origin never write it, so the stale offset would stick. Every
+            // diff is followed by a layout that sets it again where needed.
+            self.translation = Vector::ZERO;
         }
 
         new.borrow_mut().diff(self);
